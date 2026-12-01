@@ -1,122 +1,58 @@
-import { useState } from 'react'
-import heroImg from './assets/hero.png'
-import reactLogo from './assets/react.svg'
-import viteLogo from './assets/vite.svg'
-import './App.css'
+import { MotionConfig } from 'motion/react';
+import { lazy, Suspense, type ReactNode } from 'react';
+import { BrowserRouter, Navigate, Route, Routes } from 'react-router-dom';
+import { AuthProvider, usePermissions } from './auth/AuthProvider';
+import { RequireAdmin } from './admin/AdminLayout';
+import { LoginPage, MfaPage } from './admin/AuthPages';
+import { Spinner, ToastProvider } from './components/ui';
+import { LandingPage } from './public/LandingPage';
 
-function App() {
-  const [count, setCount] = useState(0)
+const DashboardPage = lazy(() => import('./admin/pages/DashboardPage').then((m) => ({ default: m.DashboardPage })));
+const PersonnelPage = lazy(() => import('./admin/pages/PersonnelPage').then((m) => ({ default: m.PersonnelPage })));
+const BulkUploadPage = lazy(() => import('./admin/pages/BulkUploadPage').then((m) => ({ default: m.BulkUploadPage })));
+const VerificationsPage = lazy(() => import('./admin/pages/ActivityPages').then((m) => ({ default: m.VerificationsPage })));
+const CouponsPage = lazy(() => import('./admin/pages/ActivityPages').then((m) => ({ default: m.CouponsPage })));
+const AuditPage = lazy(() => import('./admin/pages/ActivityPages').then((m) => ({ default: m.AuditPage })));
+const ReportsPage = lazy(() => import('./admin/pages/ReportsPage').then((m) => ({ default: m.ReportsPage })));
+const UsersPage = lazy(() => import('./admin/pages/AdminPages').then((m) => ({ default: m.UsersPage })));
+const SettingsPage = lazy(() => import('./admin/pages/AdminPages').then((m) => ({ default: m.SettingsPage })));
 
-  return (
-    <>
-      <section id="center">
-        <div className="hero">
-          <img src={heroImg} className="base" width="170" height="179" alt="" />
-          <img src={reactLogo} className="framework" alt="React logo" />
-          <img src={viteLogo} className="vite" alt="Vite logo" />
-        </div>
-        <div>
-          <h1>Get started</h1>
-          <p>
-            Edit <code>src/App.tsx</code> and save to test <code>HMR</code>
-          </p>
-        </div>
-        <button
-          type="button"
-          className="counter"
-          onClick={() => setCount((count) => count + 1)}
-        >
-          Count is {count}
-        </button>
-      </section>
-
-      <div className="ticks"></div>
-
-      <section id="next-steps">
-        <div id="docs">
-          <svg className="icon" role="presentation" aria-hidden="true">
-            <use href="/icons.svg#documentation-icon"></use>
-          </svg>
-          <h2>Documentation</h2>
-          <p>Your questions, answered</p>
-          <ul>
-            <li>
-              <a href="https://vite.dev/" target="_blank">
-                <img className="logo" src={viteLogo} alt="" />
-                Explore Vite
-              </a>
-            </li>
-            <li>
-              <a href="https://react.dev/" target="_blank">
-                <img className="button-icon" src={reactLogo} alt="" />
-                Learn more
-              </a>
-            </li>
-          </ul>
-        </div>
-        <div id="social">
-          <svg className="icon" role="presentation" aria-hidden="true">
-            <use href="/icons.svg#social-icon"></use>
-          </svg>
-          <h2>Connect with us</h2>
-          <p>Join the Vite community</p>
-          <ul>
-            <li>
-              <a href="https://github.com/vitejs/vite" target="_blank">
-                <svg
-                  className="button-icon"
-                  role="presentation"
-                  aria-hidden="true"
-                >
-                  <use href="/icons.svg#github-icon"></use>
-                </svg>
-                GitHub
-              </a>
-            </li>
-            <li>
-              <a href="https://chat.vite.dev/" target="_blank">
-                <svg
-                  className="button-icon"
-                  role="presentation"
-                  aria-hidden="true"
-                >
-                  <use href="/icons.svg#discord-icon"></use>
-                </svg>
-                Discord
-              </a>
-            </li>
-            <li>
-              <a href="https://x.com/vite_js" target="_blank">
-                <svg
-                  className="button-icon"
-                  role="presentation"
-                  aria-hidden="true"
-                >
-                  <use href="/icons.svg#x-icon"></use>
-                </svg>
-                X.com
-              </a>
-            </li>
-            <li>
-              <a href="https://bsky.app/profile/vite.dev" target="_blank">
-                <svg
-                  className="button-icon"
-                  role="presentation"
-                  aria-hidden="true"
-                >
-                  <use href="/icons.svg#bluesky-icon"></use>
-                </svg>
-                Bluesky
-              </a>
-            </li>
-          </ul>
-        </div>
-      </section>
-
-      <div className="ticks"></div>
-      <section id="spacer"></section>
-    </>
-  )
+/** Hide pages a role cannot use. The database refuses the data regardless. */
+function Only({ when, children }: { when: keyof ReturnType<typeof usePermissions>; children: ReactNode }) {
+  const perm = usePermissions();
+  return perm[when] ? <>{children}</> : <Navigate to="/admin" replace />;
 }
 
-export default App
+const Loading = () => <div className="grid place-items-center py-24"><Spinner /></div>;
+
+export default function App() {
+  return (
+    <MotionConfig reducedMotion="user">
+      <BrowserRouter>
+        <AuthProvider>
+          <ToastProvider>
+            <Suspense fallback={<Loading />}>
+              <Routes>
+                <Route path="/" element={<LandingPage />} />
+                <Route path="/admin/login" element={<LoginPage />} />
+                <Route path="/admin/mfa" element={<MfaPage />} />
+                <Route path="/admin" element={<RequireAdmin />}>
+                  <Route index element={<DashboardPage />} />
+                  <Route path="personnel" element={<PersonnelPage />} />
+                  <Route path="personnel/upload" element={<Only when="canManagePersonnel"><BulkUploadPage /></Only>} />
+                  <Route path="verifications" element={<VerificationsPage />} />
+                  <Route path="coupons" element={<CouponsPage />} />
+                  <Route path="reports" element={<ReportsPage />} />
+                  <Route path="audit" element={<Only when="canViewAudit"><AuditPage /></Only>} />
+                  <Route path="users" element={<Only when="canManageUsers"><UsersPage /></Only>} />
+                  <Route path="settings" element={<Only when="canManageSettings"><SettingsPage /></Only>} />
+                </Route>
+                <Route path="*" element={<Navigate to="/" replace />} />
+              </Routes>
+            </Suspense>
+          </ToastProvider>
+        </AuthProvider>
+      </BrowserRouter>
+    </MotionConfig>
+  );
+}
