@@ -41,6 +41,7 @@ const shot = (page, name) => page.screenshot({ path: `${out}/${name}.png`, fullP
   await page.screenshot({ path: `${out}/01b-landing-full.png`, fullPage: true });
 
   // Unsuccessful
+  await page.fill('#rank', 'Captain');
   await page.fill('#full_name', 'Nobody Known');
   await page.fill('#service_number', 'TST-NA/99999');
   await page.click('button:has-text("Verify Details")');
@@ -50,8 +51,9 @@ const shot = (page, name) => page.screenshot({ path: `${out}/${name}.png`, fullP
   await page.click('text=Check details and try again');
 
   // Successful: pick an active test person with no coupons
-  const { data: people } = await admin.from('personnel').select('full_name, service_number, coupons(id)').eq('status', 'active').eq('service', 'NAF').limit(200);
+  const { data: people } = await admin.from('personnel').select('full_name, rank, service_number, coupons(id)').eq('status', 'active').eq('service', 'NAF').limit(200);
   const p = people.find((x) => x.coupons.length === 0);
+  await page.fill('#rank', p.rank.toLowerCase());
   await page.fill('#full_name', p.full_name.toLowerCase());
   await page.fill('#service_number', p.service_number.toLowerCase());
   await page.click('button:has-text("Verify Details")');
@@ -71,8 +73,9 @@ const shot = (page, name) => page.screenshot({ path: `${out}/${name}.png`, fullP
   ok(`coupon PDF downloads (${download.suggestedFilename()})`, download.suggestedFilename().endsWith('.pdf'));
 
   // Suspended
-  const { data: susp } = await admin.from('personnel').select('full_name, service_number').eq('status', 'suspended').limit(1).single();
+  const { data: susp } = await admin.from('personnel').select('full_name, rank, service_number').eq('status', 'suspended').limit(1).single();
   await page.click('text=Finish');
+  await page.fill('#rank', susp.rank);
   await page.fill('#full_name', susp.full_name);
   await page.fill('#service_number', susp.service_number);
   await page.click('button:has-text("Verify Details")');

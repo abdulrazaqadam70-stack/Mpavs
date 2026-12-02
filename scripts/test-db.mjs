@@ -91,7 +91,11 @@ async function main() {
   const { data: people } = await admin.from('personnel').select('*').eq('status', 'active').eq('is_test_data', true)
     .order('service_number').range(150, 160);
   const person = people[0];
-  const v = (ip) => (name, sn) => publicClient(ip).rpc('verify_personnel', { p_full_name: name, p_service_number: sn });
+  const { data: allRanks } = await admin.from('personnel').select('service_number, rank');
+  const rankOf = Object.fromEntries(allRanks.map((x) => [x.service_number, x.rank]));
+  // Rank defaults to the record's own rank (looked up by service number) unless a test passes one.
+  const v = (ip) => (name, sn, rank) => publicClient(ip).rpc('verify_personnel', {
+    p_full_name: name, p_service_number: sn, p_rank: rank ?? rankOf[String(sn).trim().toUpperCase()] ?? 'Private' });
   let ipN = 1;
   const freshIp = () => `10.9.${Math.floor(ipN / 250)}.${ipN++ % 250}`;
 
@@ -104,6 +108,21 @@ async function main() {
 
   r = await v(freshIp())(person.full_name.split(' ').reverse().join(' '), person.service_number);
   check('names in a different order accepted (setting on)', r.data?.status === 'success', r);
+
+  r = await v(freshIp())(person.full_name, person.service_number, ` ${person.rank.toUpperCase().replace(' ', '  ')}. `);
+  check('rank: capitals, spaces and full stops tolerated', r.data?.status === 'success', r);
+
+  r = await v(freshIp())(person.full_name, person.service_number, 'Major General');
+  check('rank: wrong rank rejected with the same message', r.data?.status === 'not_verified', r);
+
+  r = await v(freshIp())(person.full_name, person.service_number, '');
+  check('rank: missing rank rejected', r.data?.status === 'not_verified', r);
+
+  r = await v(freshIp())(`${person.rank} ${person.full_name}`, person.service_number);
+  check('rank typed into the name box is not accepted as the name', r.data?.status === 'not_verified', r);
+
+  const { error: twoArgErr } = await pub.rpc('verify_personnel', { p_full_name: person.full_name, p_service_number: person.service_number });
+  check('old two-field verification can no longer be called', !!twoArgErr, twoArgErr);
 
   r = await v(freshIp())(person.full_name + ' Extra', person.service_number);
   check('extra name rejected', r.data?.status === 'not_verified', r);
