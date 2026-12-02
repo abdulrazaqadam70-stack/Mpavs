@@ -1,6 +1,6 @@
 import { AnimatePresence, motion, useReducedMotion } from 'motion/react';
 import {
-  AlertOctagon, ArrowLeft, ArrowRight, Check, CheckCircle2, Clock, Copy, Download, Hash, Info, Loader2, Lock,
+  AlertOctagon, ArrowLeft, Award, ArrowRight, Check, CheckCircle2, Clock, Copy, Download, Hash, Info, Loader2, Lock,
   PauseCircle, Printer, RefreshCw, ShieldAlert, Ticket, User, WifiOff, XCircle,
 } from 'lucide-react';
 import { useRef, useState, type FormEvent, type ReactNode } from 'react';
@@ -31,10 +31,12 @@ const ease = [0.22, 1, 0.36, 1] as const;
 const minDelay = (ms: number) => new Promise((r) => setTimeout(r, ms));
 
 const NAME_RE = /^[A-Za-z][A-Za-z .,'-]*$/;
+const RANK_RE = /^[A-Za-z0-9][A-Za-z0-9 .()\/'-]{0,59}$/;
 const SN_RE = /^[A-Za-z0-9][A-Za-z0-9/\- ]{2,34}$/;
 
 export function VerificationFlow() {
   const [stage, setStage] = useState<Stage>({ kind: 'form' });
+  const [rank, setRank] = useState('');
   const [name, setName] = useState('');
   const [sn, setSn] = useState('');
   const [touched, setTouched] = useState(false);
@@ -42,17 +44,19 @@ export function VerificationFlow() {
   const nameErr = !name.trim() ? 'Enter your full name as it appears on your service record.'
     : name.trim().length < 3 ? 'Your full name looks too short.'
     : !NAME_RE.test(name.trim()) ? 'Use letters, spaces, hyphens and apostrophes only.' : null;
+  const rankErr = !rank.trim() ? 'Enter your rank as recorded by your Service.'
+    : !RANK_RE.test(rank.trim()) ? 'Use letters, numbers, spaces, full stops and hyphens only.' : null;
   const snErr = !sn.trim() ? 'Enter your service number.'
     : !SN_RE.test(sn.trim()) ? 'Use letters, numbers, “/” and “-” only (3 to 30 characters).' : null;
 
   async function submit(e: FormEvent) {
     e.preventDefault();
     setTouched(true);
-    if (nameErr || snErr) return;
+    if (rankErr || nameErr || snErr) return;
     setStage({ kind: 'processing' });
     try {
       const [{ data, error }] = await Promise.all([
-        supabase.rpc('verify_personnel', { p_full_name: name.trim(), p_service_number: sn.trim() }),
+        supabase.rpc('verify_personnel', { p_full_name: name.trim(), p_service_number: sn.trim(), p_rank: rank.trim() }),
         minDelay(1100),
       ]);
       if (error || !data) throw error ?? new Error('No response');
@@ -86,7 +90,7 @@ export function VerificationFlow() {
   }
 
   const reset = (clear = false) => {
-    if (clear) { setName(''); setSn(''); setTouched(false); }
+    if (clear) { setRank(''); setName(''); setSn(''); setTouched(false); }
     setStage({ kind: 'form' });
   };
 
@@ -102,8 +106,14 @@ export function VerificationFlow() {
                   The portal is not connected to its database yet. Add the Supabase settings to enable verification.
                 </div>
               )}
+              <Field label="Rank" htmlFor="rank" error={touched ? rankErr : null}
+                hint="As recorded by your Service, for example: SLt, Maj Gen, Cpl. Capitals do not matter.">
+                <Input id="rank" name="rank" autoComplete="off" value={rank} maxLength={60}
+                  onChange={(e) => setRank(e.target.value)} invalid={touched && !!rankErr} placeholder="Enter your rank"
+                  leading={<Award className="size-4" />} className="h-12 text-[15px]" />
+              </Field>
               <Field label="Full name" htmlFor="full_name" error={touched ? nameErr : null}
-                hint="As recorded by your Service, for example: Ibrahim Musa Danladi">
+                hint="Without your rank, exactly as recorded by your Service, for example: Ibrahim Musa Danladi">
                 <Input id="full_name" name="full_name" autoComplete="name" value={name} maxLength={150}
                   onChange={(e) => setName(e.target.value)} invalid={touched && !!nameErr} placeholder="Enter your full name"
                   leading={<User className="size-4" />} className="h-12 text-[15px]" />
